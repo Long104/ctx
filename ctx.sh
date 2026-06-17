@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="0.2.0"
+VERSION="0.3.0"
 CTX_DIR=".ctx"
-CHRONICLES="$CTX_DIR/CHRONICLES.md"
+WHY="$CTX_DIR/WHY.md"
+MISTAKES="$CTX_DIR/mistakes"
 
 # ── Colors ──────────────────────────────────────────────
 GREEN='\033[0;32m';  BLUE='\033[0;34m';  YELLOW='\033[1;33m'
@@ -16,15 +17,23 @@ fail()  { echo -e "${RED}✗${NC} $1"; exit 1; }
 
 # ── Helpers ─────────────────────────────────────────────
 
-ensure_ctx() {
-  if [ ! -f "$CHRONICLES" ]; then
+ensure_why() {
+  if [ ! -f "$WHY" ]; then
     fail "No .ctx/ found in this project. Run 'ctx init' first."
   fi
 }
 
+slugify() {
+  echo "$1" \
+    | tr '[:upper:]' '[:lower:]' \
+    | tr -cs 'a-z0-9' '-' \
+    | sed 's/^-//;s/-$//' \
+    | cut -c1-60
+}
+
 is_setup() {
   local file="$1"
-  local marker="${2:-ctx.*Project Chronicles}"
+  local marker="${2:-ctx.*Project Mistakes}"
   [ -f "$file" ] && grep -q "$marker" "$file" 2>/dev/null
 }
 
@@ -36,28 +45,29 @@ cmd_init() {
     exit 0
   fi
 
-  mkdir -p "$CTX_DIR"
+  mkdir -p "$MISTAKES"
 
-  cat > "$CHRONICLES" << 'CHRONICLES_EOF'
-# Chronicles
+  cat > "$WHY" << 'WHY_EOF'
+# Why
 
-> Record of constraints and past fixes.
-> Silent success = no entry. Only write when something took >1 attempt.
+> Past mistakes and constraints. Why code is the way it is.
+> Silent success = no entry. Only write when something hurt.
 > Each entry lists affected files so `ctx check <filepath>` can find them.
 
-CHRONICLES_EOF
+WHY_EOF
 
   ok ".ctx/ initialized"
-  info "Run 'ctx check <file>' before significant edits"
-  info "Run 'ctx add <file> <reason>' after resolving a painful fix"
-  info "Run 'ctx setup <tool>' to integrate with your AI tool (opencode, cursor, claude, aider)"
+  info "Run 'ctx check <file>' before editing"
+  info "Run 'ctx add <file> <reason>' for quick notes"
+  info "Run 'ctx story <file> \"title\"' for full post-mortems"
+  info "Run 'ctx setup <tool>' to integrate with your AI"
 }
 
 # ── Check ───────────────────────────────────────────────
 
 cmd_check() {
   local file="$1"; shift
-  ensure_ctx
+  ensure_why
 
   local entry=""
   local in_entry=0
@@ -83,7 +93,7 @@ cmd_check() {
         match=1
       fi
     fi
-  done < "$CHRONICLES"
+  done < "$WHY"
 
   if [ "$match" -eq 1 ]; then
     echo -n "$entry"
@@ -91,20 +101,20 @@ cmd_check() {
   fi
 
   if [ "$has_any" -eq 0 ]; then
-    echo "📍 No chronicles for $file"
+    echo "📍 No past mistakes for $file"
   fi
 }
 
-# ── Add ─────────────────────────────────────────────────
+# ── Add (quick entry) ───────────────────────────────────
 
 cmd_add() {
   local file="$1"; shift
   local message="$*"
 
-  ensure_ctx
+  ensure_why
 
   if [ -z "$message" ]; then
-    info "Paste your entry (Ctrl+D when done):"
+    info "Paste your note (Ctrl+D when done):"
     message=$(cat)
   fi
 
@@ -117,9 +127,60 @@ cmd_add() {
     echo "## $(date +%Y-%m-%d): $message"
     echo "Files: $file"
     echo ""
-  } >> "$CHRONICLES"
+  } >> "$WHY"
 
-  ok "Entry added to CHRONICLES.md"
+  ok "Added to WHY.md"
+}
+
+# ── Story (full post-mortem) ────────────────────────────
+
+cmd_story() {
+  local file="${1:-}"
+  local title="${2:-}"
+
+  if [ -z "$file" ] || [ -z "$title" ]; then
+    fail "Usage: ctx story <filepath> \"Title\" <<'STORY'"
+  fi
+
+  ensure_why
+
+  # Read story from stdin
+  local story_content
+  story_content=$(cat)
+
+  if [ -z "$story_content" ]; then
+    fail "No story content. Pipe or type the full post-mortem."
+  fi
+
+  # Generate slug and file path
+  local today
+  today=$(date +%Y-%m-%d)
+  local slug
+  slug=$(slugify "$title")
+  local story_file="$MISTAKES/$today-$slug.md"
+
+  # Create story file
+  mkdir -p "$MISTAKES"
+  cat > "$story_file" << STORY_EOF
+# $title
+
+**File:** $file
+**Date:** $today
+
+$story_content
+STORY_EOF
+
+  # Add entry to WHY.md with link
+  {
+    echo ""
+    echo "## $today: $title"
+    echo "Files: $file"
+    echo "→ Full story: $story_file"
+    echo ""
+  } >> "$WHY"
+
+  ok "Full story saved to $story_file"
+  ok "Short entry added to WHY.md — linked."
 }
 
 # ── Tree ────────────────────────────────────────────────
@@ -137,30 +198,25 @@ cmd_tree() {
 
 # ── Setup ───────────────────────────────────────────────
 
-SETUP_TEMPLATES=""
-
 setup_opencode() {
   local file="AGENTS.md"
-  local marker="ctx.*Project Chronicles"
+  local marker="ctx.*Project Mistakes"
 
   if is_setup "$file" "$marker"; then
-    warn "ctx already set up in $file. Nothing to do."
+    warn "ctx already set up in $file."
     return
   fi
 
   cat >> "$file" << 'EOF'
 
-## ctx — Project Chronicles
+## ctx — Project Mistakes
 
-This project uses `ctx` to track *why* code exists, not just *what* it does.
+- Before editing a file, run `ctx check <filepath>` for past mistakes.
+- After fixing something painful, run `ctx add <filepath> <reason>`.
+- For full post-mortems, run `ctx story <filepath> "Title"`.
 
-- **Before editing a file**, run `ctx check <filepath>` — returns past constraints and fixes for that file.
-- **After fixing something painful**, run `ctx add <filepath> <reason>` — records the why for next time.
-> Install: `npm install -g ctx-sh`
->
-> Files: `.ctx/CHRONICLES.md`
+> Install: `npm install -g ctx-sh`. Files: `.ctx/WHY.md`, `.ctx/mistakes/`
 EOF
-
   ok "ctx rules added to $file"
 }
 
@@ -168,8 +224,8 @@ setup_cursor() {
   local dir=".cursor/rules"
   local file="$dir/ctx.mdc"
 
-  if is_setup "$file" "ctx.*chronicles"; then
-    warn "ctx already set up in $file. Nothing to do."
+  if [ -f "$file" ]; then
+    warn "ctx already set up in $file."
     return
   fi
 
@@ -177,59 +233,51 @@ setup_cursor() {
 
   cat > "$file" << 'EOF'
 ---
-description: ctx chronicles — constraints and past fixes
+description: ctx — past mistakes for this file
 globs:
 ---
 
-Before editing a file, run `ctx check {{filepath}}` to check for past fixes
-and constraints. After resolving something that took >2 attempts, run
-`ctx add {{filepath}} <reason>` to record why.
-
-Chronicles are in `.ctx/CHRONICLES.md` — lazy-loaded by `ctx check`.
+Before editing a file, run `ctx check {{filepath}}` for past mistakes.
+After fixing something painful, run `ctx add {{filepath}} <reason>`.
 EOF
-
   ok "ctx rules created at $file"
 }
 
 setup_claude() {
   local file="CLAUDE.md"
-  local marker="ctx.*Project Chronicles"
+  local marker="ctx.*Project Mistakes"
 
   if is_setup "$file" "$marker"; then
-    warn "ctx already set up in $file. Nothing to do."
+    warn "ctx already set up in $file."
     return
   fi
 
   cat >> "$file" << 'EOF'
 
-## ctx — Project Chronicles
+## ctx — Project Mistakes
 
-Before editing a file, run `ctx check <filepath>` to check for past constraints and fixes.
-After fixing something that took >2 attempts, run `ctx add <filepath> <reason>` to record why.
-
-> Install: `npm install -g ctx-sh`
+- Before editing, `ctx check <filepath>` for past mistakes.
+- After fixing something painful, `ctx add <filepath> <reason>`.
 EOF
-
   ok "ctx rules added to $file"
 }
 
 setup_aider() {
   local file=".aider.custom-rules.md"
-  local marker="ctx.*Project Chronicles"
+  local marker="ctx.*Project Mistakes"
 
   if is_setup "$file" "$marker"; then
-    warn "ctx already set up in $file. Nothing to do."
+    warn "ctx already set up in $file."
     return
   fi
 
   cat >> "$file" << 'EOF'
 
-## ctx — Project Chronicles
+## ctx — Project Mistakes
 
-Before editing a file, run `ctx check <filepath>` to check for past constraints.
-After fixing something that took >2 attempts, run `ctx add <filepath> <reason>`.
+- Before editing, run `ctx check <filepath>` for past mistakes.
+- After fixing something painful, run `ctx add <filepath> <reason>`.
 EOF
-
   ok "ctx rules added to $file"
 }
 
@@ -239,16 +287,11 @@ cmd_setup() {
   if [ -z "$tool" ]; then
     echo "Usage: ctx setup <tool>"
     echo ""
-    echo "Available tools:"
-    echo "  opencode    Add ctx rules to AGENTS.md"
+    echo "Available:"
+    echo "  opencode    Add rules to AGENTS.md"
     echo "  cursor      Create .cursor/rules/ctx.mdc"
-    echo "  claude      Add ctx rules to CLAUDE.md"
-    echo "  aider       Add ctx rules to .aider.custom-rules.md"
-    echo ""
-    echo "Examples:"
-    echo "  ctx setup opencode"
-    echo "  ctx setup cursor"
-    echo "  ctx setup claude"
+    echo "  claude      Add rules to CLAUDE.md"
+    echo "  aider       Add rules to .aider.custom-rules.md"
     exit 0
   fi
 
@@ -257,11 +300,7 @@ cmd_setup() {
     cursor)   setup_cursor ;;
     claude)   setup_claude ;;
     aider)    setup_aider ;;
-    *)
-      fail "Unknown tool: $tool"
-      echo "Available: opencode, cursor, claude, aider"
-      exit 1
-      ;;
+    *)        fail "Unknown: $tool. Try: opencode, cursor, claude, aider" ;;
   esac
 }
 
@@ -275,46 +314,46 @@ cmd_version() {
 
 cmd_help() {
   cat << 'HELP'
-ctx — project chronicles for humans and AI
+ctx — past mistakes, documented
 
-Track WHY code exists, not just WHAT it does. Designed for AI-assisted
-development — the AI reads chronicles before editing, writes chronicles
-after fixing something painful.
+Track WHY code is the way it is. Silent success = no entry.
+Only write when something hurt and you learned something.
 
 USAGE:
-  ctx init              Create .ctx/ with CHRONICLES.md
-  ctx check <file>      Show chronicles for a specific file
-  ctx add <file> <msg>  Append a chronicle entry
-  ctx add <file>        (stdin) Read entry from stdin
-  ctx setup <tool>      Integrate with AI tool (opencode|cursor|claude|aider)
-  ctx tree              Show project tree (excludes .ctx/)
-  ctx version           Show version
+  ctx init              Create .ctx/WHY.md + .ctx/mistakes/
+  ctx check <file>      Show past mistakes for a file
+  ctx add <file> <msg>  Quick note to WHY.md
+  ctx add <file>        (stdin) Quick note from stdin
+  ctx story <file> "T"  Full post-mortem (reads stdin)
+  ctx setup <tool>      Wire AI (opencode|cursor|claude|aider)
+  ctx tree              Show project tree
   ctx help              This message
-
-SETUP:
-  After running `ctx init`, tell your AI assistant about chronicles:
-    ctx setup opencode      # Adds rules to AGENTS.md
-    ctx setup cursor        # Creates .cursor/rules/ctx.mdc
-    ctx setup claude        # Adds rules to CLAUDE.md
-    ctx setup aider         # Adds rules to .aider.custom-rules.md
-
-  The AI will then automatically call `ctx check` before editing files.
 
 EXAMPLES:
   ctx init
-  ctx setup opencode
   ctx check src/lib/upload.ts
-  ctx add src/lib/upload.ts "Cloudflare Workers 10MB limit forced chunked upload"
-  ctx add src/lib/upload.ts "With constraint about nginx error masking" <<'EOF'
-  Workers payload limit is 10MB. Nginx returns 413 before Worker logs fire,
-  masking the real error. ChunkedUploadService handles this transparently.
-  EOF
 
-DESIGN:
-  • Silent success = no entry. Only scars get recorded.
-  • Entries are tagged with Files: paths for fast lookup.
-  • AI calls `ctx check <file>` before editing to find constraints.
-  • AI calls `ctx add <file> <reason>` after resolving a >1-attempt bug.
+  # Quick note
+  ctx add src/lib/upload.ts "Workers 10MB limit forced chunked upload"
+
+  # Full post-mortem
+  ctx story src/lib/upload.ts "Workers 10MB limit" <<'STORY'
+  ## What we tried
+  1. Increased body parser — didn't help.
+  2. Checked Worker logs — nothing. Error never arrived.
+  3. Found 413 in nginx logs — nginx eats it before Worker runs.
+
+  ## Root cause
+  Workers hard limit 10MB. Nginx masks the error.
+
+  ## Fix
+  Split into 5MB chunks. ChunkedUploadService in lib/chunked.ts.
+  STORY
+
+LAYOUT:
+  .ctx/
+    WHY.md          ← short entries, linked to full stories
+    mistakes/       ← full post-mortems, one per scar
 
 MORE:
   https://github.com/pantorn/ctx
@@ -330,6 +369,7 @@ main() {
     init)    cmd_init "$@" ;;
     check)   cmd_check "$@" ;;
     add)     cmd_add "$@" ;;
+    story)   cmd_story "$@" ;;
     setup)   cmd_setup "$@" ;;
     tree)    cmd_tree "$@" ;;
     version|--version|-v) cmd_version ;;

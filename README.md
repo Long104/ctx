@@ -1,30 +1,30 @@
-# ctx — Project Chronicles
+# ctx — Past Mistakes, Documented
 
-> **Track *why* code exists, not just *what* it does.**
+> **Track WHY code is the way it is.**
 
 ```
-ctx init                  →  .ctx/CHRONICLES.md (scars + constraints)
-ctx setup opencode        →  adds rules to AGENTS.md — AI knows about ctx
-ctx check src/foo.ts      →  "This file has a chunked upload because of 10MB limit"
-ctx add src/foo.ts "...   →  records the why for next time
+ctx init                   →  .ctx/WHY.md + .ctx/mistakes/
+ctx setup opencode         →  adds rules to AGENTS.md
+
+ctx check src/foo.ts       →  "Workers 10MB limit forced chunked upload"
+ctx add src/foo.ts "..."   →  quick note
+ctx story src/foo.ts "..." →  full post-mortem with "we tried X, it failed" details
 ```
 
 ## Why
 
-AI assistants are great at reading code. They're terrible at reading **intent**.
+AI assistants can read code. They can't read **pain**.
 
-- **Without ctx:** An AI sees a while-loop and "fixes" it to `.map()`, breaking the early-exit logic.
-- **With ctx:** The AI reads "while loop intentional — early exit on first match" and leaves it alone.
+The code shows `while (i < items.length)`. It doesn't show "we tried `.map()` but it ran all items and broke the early exit." That knowledge only exists in the head of whoever debugged it.
 
-**ctx** is a lightweight ritual: before editing a file, check its chronicles. After fixing something painful, write one.
+**ctx captures that knowledge.** Before editing, check past mistakes. After fixing something painful, write one.
 
 ## Design
 
-- **Silent success = no entry.** If it worked the first time, nothing gets recorded. Only scars.
-- **Entries are tagged by file path.** `ctx check` finds them in O(1) grep. No token burn.
-- **One `.ctx/` per project.** Committed to the repo. Shared with the team and the AI.
-- **Bash + awk. Zero dependencies.** Works everywhere.
-- **`ctx setup` wires your AI tool.** One command tells opencode, Cursor, or Claude about ctx.
+- **Silent success = no entry.** If it worked first time, nothing is written.
+- **Two layers:** `WHY.md` for quick lookup, `mistakes/` for full post-mortems.
+- **Lazy-loaded:** `ctx check` greps WHY.md — only matching lines returned. Full stories are never read unless the AI explicitly opens them.
+- **Bash + awk. Zero deps.** Works everywhere.
 
 ## Install
 
@@ -39,112 +39,114 @@ curl -fsSL https://raw.githubusercontent.com/pantorn/ctx/main/ctx.sh -o /usr/loc
 chmod +x /usr/local/bin/ctx
 ```
 
-## Quick start — 2 commands
+## Quick start
 
 ```bash
 cd my-project
 
-# 1. Create the chronicles
+# 1. Initialize
 ctx init
 
-# 2. Tell your AI assistant about them
-ctx setup opencode     # if you use opencode
-ctx setup cursor       # if you use Cursor
-ctx setup claude       # if you use Claude Code
+# 2. Wire your AI
+ctx setup opencode
 
-# Now use it
-ctx check src/lib/upload.ts
-# → "No chronicles for src/lib/upload.ts"
-# → AI moves fast, nothing to worry about
+# 3. Quick note after a fix
+ctx add src/lib/upload.ts "Workers 10MB limit forced chunked upload"
 
-# After fixing something painful:
-ctx add src/lib/upload.ts "Cloudflare Workers 10MB limit forced chunked upload"
+# 4. Full post-mortem after a painful debug
+ctx story src/lib/upload.ts "Workers 10MB limit" <<'STORY'
+## What we tried
+1. Increased body parser limit — didn't help. Still 413.
+2. Checked Worker logs — nothing. No error logged.
+3. Found 413 in nginx access logs — it never reached the Worker.
 
-# Next session:
-ctx check src/lib/upload.ts
-# → ## 2026-06-17: Cloudflare Workers 10MB limit forced chunked upload
-# → Files: src/lib/upload.ts
+## Root cause
+Cloudflare Workers hard limit is 10MB for fetch().
+Nginx intercepts and returns 413 BEFORE the Worker runs.
+
+## Fix
+Split files into 5MB chunks. ChunkedUploadService in lib/chunked.ts.
+
+## What to preserve
+Must stay under 10MB per request. If Workers raises the limit
+or you switch to R2 direct upload, replace the whole thing.
+STORY
 ```
+
+## Next session
+
+```bash
+ctx check src/lib/upload.ts
+# → ## 2026-06-17: Workers 10MB limit
+# → Files: src/lib/upload.ts
+# → → Full story: .ctx/mistakes/2026-06-17-workers-10mb-limit.md
+```
+
+AI reads the short entry. If it's just fixing a typo, it skips the story. If it's refactoring upload, it reads the full story first.
 
 ## Commands
 
 | Command | Description |
 |---|---|
-| `ctx init` | Create `.ctx/CHRONICLES.md` |
-| `ctx check <file>` | Show chronicles for a file |
-| `ctx add <file> <msg>` | Append a chronicle entry |
-| `ctx add <file>` | Read entry from stdin (Ctrl+D when done) |
-| `ctx setup opencode` | Add ctx rules to `AGENTS.md` |
+| `ctx init` | Create `.ctx/WHY.md` + `.ctx/mistakes/` |
+| `ctx check <file>` | Show past mistakes for a file |
+| `ctx add <file> <msg>` | Quick note to WHY.md |
+| `ctx add <file>` | Quick note from stdin (Ctrl+D) |
+| `ctx story <file> "Title"` | Full post-mortem (reads stdin) |
+| `ctx setup opencode` | Add rules to `AGENTS.md` |
 | `ctx setup cursor` | Create `.cursor/rules/ctx.mdc` |
-| `ctx setup claude` | Add ctx rules to `CLAUDE.md` |
-| `ctx setup aider` | Add ctx rules to `.aider.custom-rules.md` |
-| `ctx tree` | Show project tree (excludes `.ctx/`) |
-| `ctx help` | Full help text |
-
-## Multi-line entries
-
-```bash
-ctx add src/lib/upload.ts <<'EOF'
-Workers payload limit is 10MB. Nginx returns 413 before Worker logs fire,
-masking the real error. ChunkedUploadService handles this transparently.
-
-If you refactor: must preserve silent-fail handling.
-EOF
-```
-
-## What `ctx setup` does
-
-Each setup command creates or appends to the relevant config file so your
-AI assistant automatically knows to use ctx. All are idempotent — running
-them twice won't duplicate entries.
-
-### opencode → `AGENTS.md`
-
-```markdown
-## ctx — Project Chronicles
-
-- Before editing, run `ctx check <filepath>` for past constraints.
-- After fixing something painful, run `ctx add <filepath> <reason>`.
-```
-
-### Cursor → `.cursor/rules/ctx.mdc`
-
-Creates a rule with `{{filepath}}` auto-fill. The AI checks chronicles
-before every edit.
-
-### Claude Code → `CLAUDE.md`
-
-Same pattern, for Claude Code users.
-
-### Aider → `.aider.custom-rules.md`
-
-Same pattern, for aider users.
+| `ctx setup claude` | Add rules to `CLAUDE.md` |
+| `ctx setup aider` | Add rules to `.aider.custom-rules.md` |
+| `ctx tree` | Show project tree |
+| `ctx help` | This message |
 
 ## The `.ctx/` format
 
 ```
 my-project/
   .ctx/
-    CHRONICLES.md    ← Scars + constraints. Lazy-loaded by file path.
+    WHY.md              ← short entries with file paths + story links
+    mistakes/           ← full post-mortems, one per scar
+      ├── 2026-06-17-workers-10mb-limit.md
+      └── 2026-06-10-auth-race-condition.md
 ```
 
-### CHRONICLES.md
+### WHY.md
 
 ```markdown
-# Chronicles
-
-## 2026-06-17: Image upload fails (src/lib/upload.ts)
-Files: src/lib/upload.ts src/api/upload.ts
-
-Workers payload limit is 10MB. Nginx returns 413 before Worker logs fire.
-**Fix:** ChunkedUploadService splits into 5MB slices.
+## 2026-06-17: Workers 10MB limit (src/lib/upload.ts)
+Files: src/lib/upload.ts
+→ Full story: .ctx/mistakes/2026-06-17-workers-10mb-limit.md
 ```
 
-## Publishing (maintainer)
+### mistakes/2026-06-17-workers-10mb-limit.md
 
-```bash
-npm version patch
-npm publish
+```markdown
+# Workers 10MB limit
+
+**File:** src/lib/upload.ts
+**Date:** 2026-06-17
+
+## What we tried
+1. Increased body parser limit — didn't help.
+2. Checked Worker logs — nothing.
+3. Found 413 in nginx logs.
+
+## Root cause
+Workers hard limit 10MB. Nginx masks the error.
+
+## Fix
+ChunkedUploadService, 5MB slices.
+```
+
+## AI Integration (AGENTS.md)
+
+```markdown
+## ctx — Project Mistakes
+
+- Before editing a file, run `ctx check <filepath>` for past mistakes.
+- After fixing something painful, run `ctx add <filepath> <reason>`.
+- For full post-mortems, run `ctx story <filepath> "Title"`.
 ```
 
 ## License
