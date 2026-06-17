@@ -9,15 +9,13 @@ check/add ritual for AI-assisted development.
 
 ### Rules
 
-1. **Read `.ctx/LAYOUT.md` once per session** — gives you the architecture
-   map before you start working.
-2. **Before editing a file, run `ctx check <filepath>`** — returns any past
+1. **Before editing a file, run `ctx check <filepath>`** — returns any past
    constraints, gotchas, or fixes for that file. If it returns "No chronicles
    found", you have a clean slate — move fast.
-3. **After fixing something that took >2 attempts**, run
+2. **After fixing something that took >2 attempts**, run
    `ctx add <filepath> "why this exists"` — records the constraint so neither
    you nor another AI hits the same wall twice.
-4. **Use multi-line `ctx add` via heredoc** for detailed entries:
+3. **Use multi-line `ctx add` via heredoc** for detailed entries:
 
    ```bash
    ctx add src/lib/upload.ts <<'EOF'
@@ -50,7 +48,7 @@ fire, masking the real error. ChunkedUploadService handles this.
 ### Lazy-load principle
 
 **Zero token burn.** `ctx check` is a single grep call. You only pay
-when you ask. The `.ctx/` files are never auto-injected into context.
+when you ask. `.ctx/` files are never auto-injected into context.
 
 ### What NOT to do
 
@@ -67,5 +65,4 @@ when you ask. The `.ctx/` files are never auto-injected into context.
 | `ctx check <file>` | Show chronicles for a file |
 | `ctx add <file> <msg>` | Record a constraint/fix |
 | `ctx setup <tool>` | Integrate with AI tool (opencode/cursor/claude) |
-| `ctx layout` | Show architecture overview |
 | `ctx tree` | Show project tree |

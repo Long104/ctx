@@ -3,8 +3,7 @@
 > **Track *why* code exists, not just *what* it does.**
 
 ```
-ctx init                  →  .ctx/LAYOUT.md (architecture)
-                             .ctx/CHRONICLES.md (scars + constraints)
+ctx init                  →  .ctx/CHRONICLES.md (scars + constraints)
 ctx setup opencode        →  adds rules to AGENTS.md — AI knows about ctx
 ctx check src/foo.ts      →  "This file has a chunked upload because of 10MB limit"
 ctx add src/foo.ts "...   →  records the why for next time
@@ -40,7 +39,7 @@ curl -fsSL https://raw.githubusercontent.com/pantorn/ctx/main/ctx.sh -o /usr/loc
 chmod +x /usr/local/bin/ctx
 ```
 
-## Quick start — 3 commands
+## Quick start — 2 commands
 
 ```bash
 cd my-project
@@ -53,7 +52,7 @@ ctx setup opencode     # if you use opencode
 ctx setup cursor       # if you use Cursor
 ctx setup claude       # if you use Claude Code
 
-# 3. Use it
+# Now use it
 ctx check src/lib/upload.ts
 # → "No chronicles for src/lib/upload.ts"
 # → AI moves fast, nothing to worry about
@@ -61,7 +60,7 @@ ctx check src/lib/upload.ts
 # After fixing something painful:
 ctx add src/lib/upload.ts "Cloudflare Workers 10MB limit forced chunked upload"
 
-# Next time:
+# Next session:
 ctx check src/lib/upload.ts
 # → ## 2026-06-17: Cloudflare Workers 10MB limit forced chunked upload
 # → Files: src/lib/upload.ts
@@ -71,7 +70,7 @@ ctx check src/lib/upload.ts
 
 | Command | Description |
 |---|---|
-| `ctx init` | Create `.ctx/` with templates |
+| `ctx init` | Create `.ctx/CHRONICLES.md` |
 | `ctx check <file>` | Show chronicles for a file |
 | `ctx add <file> <msg>` | Append a chronicle entry |
 | `ctx add <file>` | Read entry from stdin (Ctrl+D when done) |
@@ -80,7 +79,6 @@ ctx check src/lib/upload.ts
 | `ctx setup claude` | Add ctx rules to `CLAUDE.md` |
 | `ctx setup aider` | Add ctx rules to `.aider.custom-rules.md` |
 | `ctx tree` | Show project tree (excludes `.ctx/`) |
-| `ctx layout` | Show architecture overview |
 | `ctx help` | Full help text |
 
 ## Multi-line entries
@@ -97,33 +95,36 @@ EOF
 ## What `ctx setup` does
 
 Each setup command creates or appends to the relevant config file so your
-AI assistant automatically knows to use ctx.
+AI assistant automatically knows to use ctx. All are idempotent — running
+them twice won't duplicate entries.
 
 ### opencode → `AGENTS.md`
 
-Adds a "ctx — Project Chronicles" section. The AI reads this at session start.
+```markdown
+## ctx — Project Chronicles
+
+- Before editing, run `ctx check <filepath>` for past constraints.
+- After fixing something painful, run `ctx add <filepath> <reason>`.
+```
 
 ### Cursor → `.cursor/rules/ctx.mdc`
 
-Creates a Cursor rule file with `{{filepath}}` auto-fill. The AI checks
-chronicles before every edit.
+Creates a rule with `{{filepath}}` auto-fill. The AI checks chronicles
+before every edit.
 
 ### Claude Code → `CLAUDE.md`
 
-Adds a "ctx — Project Chronicles" section to your Claude instructions.
+Same pattern, for Claude Code users.
 
 ### Aider → `.aider.custom-rules.md`
 
 Same pattern, for aider users.
-
-All setup commands are idempotent — running them twice won't duplicate entries.
 
 ## The `.ctx/` format
 
 ```
 my-project/
   .ctx/
-    LAYOUT.md        ← Architecture overview. ~200 tokens. Read once.
     CHRONICLES.md    ← Scars + constraints. Lazy-loaded by file path.
 ```
 

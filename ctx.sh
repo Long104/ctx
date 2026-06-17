@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.2.0"
 CTX_DIR=".ctx"
 CHRONICLES="$CTX_DIR/CHRONICLES.md"
-LAYOUT="$CTX_DIR/LAYOUT.md"
 
 # ── Colors ──────────────────────────────────────────────
 GREEN='\033[0;32m';  BLUE='\033[0;34m';  YELLOW='\033[1;33m'
@@ -39,25 +38,6 @@ cmd_init() {
 
   mkdir -p "$CTX_DIR"
 
-  cat > "$LAYOUT" << 'LAYOUT_EOF'
-# Layout
-
-> Architecture overview. Edit this to describe your project structure.
-> The AI reads this once per session. Keep it concise (~200 tokens).
-
-```
-src/          — source code
-```
-
-## Entry points
-
-## Key directories
-
-## Data flow
-
-## Conventions
-LAYOUT_EOF
-
   cat > "$CHRONICLES" << 'CHRONICLES_EOF'
 # Chronicles
 
@@ -68,7 +48,6 @@ LAYOUT_EOF
 CHRONICLES_EOF
 
   ok ".ctx/ initialized"
-  info "Edit $LAYOUT to describe your architecture"
   info "Run 'ctx check <file>' before significant edits"
   info "Run 'ctx add <file> <reason>' after resolving a painful fix"
   info "Run 'ctx setup <tool>' to integrate with your AI tool (opencode, cursor, claude, aider)"
@@ -156,16 +135,6 @@ cmd_tree() {
   fi
 }
 
-# ── Layout ──────────────────────────────────────────────
-
-cmd_layout() {
-  if [ -f "$LAYOUT" ]; then
-    cat "$LAYOUT"
-  else
-    fail "No LAYOUT.md found. Run 'ctx init' first."
-  fi
-}
-
 # ── Setup ───────────────────────────────────────────────
 
 SETUP_TEMPLATES=""
@@ -187,11 +156,9 @@ This project uses `ctx` to track *why* code exists, not just *what* it does.
 
 - **Before editing a file**, run `ctx check <filepath>` — returns past constraints and fixes for that file.
 - **After fixing something painful**, run `ctx add <filepath> <reason>` — records the why for next time.
-- **Architecture context** lives in `.ctx/LAYOUT.md` — read it once per session.
-
 > Install: `npm install -g ctx-sh`
 >
-> Files: `.ctx/CHRONICLES.md`, `.ctx/LAYOUT.md`
+> Files: `.ctx/CHRONICLES.md`
 EOF
 
   ok "ctx rules added to $file"
@@ -218,7 +185,6 @@ Before editing a file, run `ctx check {{filepath}}` to check for past fixes
 and constraints. After resolving something that took >2 attempts, run
 `ctx add {{filepath}} <reason>` to record why.
 
-Architecture overview is in `.ctx/LAYOUT.md` — read it once per session.
 Chronicles are in `.ctx/CHRONICLES.md` — lazy-loaded by `ctx check`.
 EOF
 
@@ -238,11 +204,8 @@ setup_claude() {
 
 ## ctx — Project Chronicles
 
-This project uses `ctx` to track why code exists, not just what it does.
-
-- Before editing a file, run `ctx check <filepath>` to check for past constraints and fixes.
-- After fixing something that took >2 attempts, run `ctx add <filepath> <reason>` to record why.
-- Read `.ctx/LAYOUT.md` once per session for architecture context.
+Before editing a file, run `ctx check <filepath>` to check for past constraints and fixes.
+After fixing something that took >2 attempts, run `ctx add <filepath> <reason>` to record why.
 
 > Install: `npm install -g ctx-sh`
 EOF
@@ -265,7 +228,6 @@ setup_aider() {
 
 Before editing a file, run `ctx check <filepath>` to check for past constraints.
 After fixing something that took >2 attempts, run `ctx add <filepath> <reason>`.
-Read `.ctx/LAYOUT.md` once per session for architecture context.
 EOF
 
   ok "ctx rules added to $file"
@@ -320,13 +282,12 @@ development — the AI reads chronicles before editing, writes chronicles
 after fixing something painful.
 
 USAGE:
-  ctx init              Create .ctx/ with LAYOUT.md + CHRONICLES.md
+  ctx init              Create .ctx/ with CHRONICLES.md
   ctx check <file>      Show chronicles for a specific file
   ctx add <file> <msg>  Append a chronicle entry
   ctx add <file>        (stdin) Read entry from stdin
   ctx setup <tool>      Integrate with AI tool (opencode|cursor|claude|aider)
   ctx tree              Show project tree (excludes .ctx/)
-  ctx layout            Show architecture overview
   ctx version           Show version
   ctx help              This message
 
@@ -352,7 +313,6 @@ EXAMPLES:
 DESIGN:
   • Silent success = no entry. Only scars get recorded.
   • Entries are tagged with Files: paths for fast lookup.
-  • AI reads .ctx/LAYOUT.md once per session for architecture.
   • AI calls `ctx check <file>` before editing to find constraints.
   • AI calls `ctx add <file> <reason>` after resolving a >1-attempt bug.
 
@@ -372,7 +332,6 @@ main() {
     add)     cmd_add "$@" ;;
     setup)   cmd_setup "$@" ;;
     tree)    cmd_tree "$@" ;;
-    layout)  cmd_layout "$@" ;;
     version|--version|-v) cmd_version ;;
     help|--help|-h|"") cmd_help ;;
     *)       fail "Unknown command: $cmd. Try 'ctx help'." ;;
