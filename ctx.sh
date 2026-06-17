@@ -23,6 +23,12 @@ ensure_ctx() {
   fi
 }
 
+is_setup() {
+  local file="$1"
+  local marker="${2:-ctx.*Project Chronicles}"
+  [ -f "$file" ] && grep -q "$marker" "$file" 2>/dev/null
+}
+
 # ── Init ────────────────────────────────────────────────
 
 cmd_init() {
@@ -65,6 +71,7 @@ CHRONICLES_EOF
   info "Edit $LAYOUT to describe your architecture"
   info "Run 'ctx check <file>' before significant edits"
   info "Run 'ctx add <file> <reason>' after resolving a painful fix"
+  info "Run 'ctx setup <tool>' to integrate with your AI tool (opencode, cursor, claude, aider)"
 }
 
 # ── Check ───────────────────────────────────────────────
@@ -79,9 +86,7 @@ cmd_check() {
   local has_any=0
 
   while IFS= read -r line; do
-    # Start of a new entry
     if [[ "$line" =~ ^##\  ]]; then
-      # Save previous entry if it matched
       if [ "$match" -eq 1 ]; then
         echo -n "$entry"
         echo ""
@@ -95,14 +100,12 @@ cmd_check() {
 
     if [ "$in_entry" -eq 1 ]; then
       entry+="$line"$'\n'
-      # Check for file match in Files: line or anywhere
       if [[ "$line" =~ ^Files:.*$file ]] || [[ "$line" == *"$file"* ]]; then
         match=1
       fi
     fi
   done < "$CHRONICLES"
 
-  # Last entry
   if [ "$match" -eq 1 ]; then
     echo -n "$entry"
     has_any=1
@@ -122,7 +125,6 @@ cmd_add() {
   ensure_ctx
 
   if [ -z "$message" ]; then
-    # Read from stdin
     info "Paste your entry (Ctrl+D when done):"
     message=$(cat)
   fi
@@ -164,6 +166,143 @@ cmd_layout() {
   fi
 }
 
+# ── Setup ───────────────────────────────────────────────
+
+SETUP_TEMPLATES=""
+
+setup_opencode() {
+  local file="AGENTS.md"
+  local marker="ctx.*Project Chronicles"
+
+  if is_setup "$file" "$marker"; then
+    warn "ctx already set up in $file. Nothing to do."
+    return
+  fi
+
+  cat >> "$file" << 'EOF'
+
+## ctx — Project Chronicles
+
+This project uses `ctx` to track *why* code exists, not just *what* it does.
+
+- **Before editing a file**, run `ctx check <filepath>` — returns past constraints and fixes for that file.
+- **After fixing something painful**, run `ctx add <filepath> <reason>` — records the why for next time.
+- **Architecture context** lives in `.ctx/LAYOUT.md` — read it once per session.
+
+> Install: `npm install -g ctx-sh`
+>
+> Files: `.ctx/CHRONICLES.md`, `.ctx/LAYOUT.md`
+EOF
+
+  ok "ctx rules added to $file"
+}
+
+setup_cursor() {
+  local dir=".cursor/rules"
+  local file="$dir/ctx.mdc"
+
+  if is_setup "$file" "ctx.*chronicles"; then
+    warn "ctx already set up in $file. Nothing to do."
+    return
+  fi
+
+  mkdir -p "$dir"
+
+  cat > "$file" << 'EOF'
+---
+description: ctx chronicles — constraints and past fixes
+globs:
+---
+
+Before editing a file, run `ctx check {{filepath}}` to check for past fixes
+and constraints. After resolving something that took >2 attempts, run
+`ctx add {{filepath}} <reason>` to record why.
+
+Architecture overview is in `.ctx/LAYOUT.md` — read it once per session.
+Chronicles are in `.ctx/CHRONICLES.md` — lazy-loaded by `ctx check`.
+EOF
+
+  ok "ctx rules created at $file"
+}
+
+setup_claude() {
+  local file="CLAUDE.md"
+  local marker="ctx.*Project Chronicles"
+
+  if is_setup "$file" "$marker"; then
+    warn "ctx already set up in $file. Nothing to do."
+    return
+  fi
+
+  cat >> "$file" << 'EOF'
+
+## ctx — Project Chronicles
+
+This project uses `ctx` to track why code exists, not just what it does.
+
+- Before editing a file, run `ctx check <filepath>` to check for past constraints and fixes.
+- After fixing something that took >2 attempts, run `ctx add <filepath> <reason>` to record why.
+- Read `.ctx/LAYOUT.md` once per session for architecture context.
+
+> Install: `npm install -g ctx-sh`
+EOF
+
+  ok "ctx rules added to $file"
+}
+
+setup_aider() {
+  local file=".aider.custom-rules.md"
+  local marker="ctx.*Project Chronicles"
+
+  if is_setup "$file" "$marker"; then
+    warn "ctx already set up in $file. Nothing to do."
+    return
+  fi
+
+  cat >> "$file" << 'EOF'
+
+## ctx — Project Chronicles
+
+Before editing a file, run `ctx check <filepath>` to check for past constraints.
+After fixing something that took >2 attempts, run `ctx add <filepath> <reason>`.
+Read `.ctx/LAYOUT.md` once per session for architecture context.
+EOF
+
+  ok "ctx rules added to $file"
+}
+
+cmd_setup() {
+  local tool="${1:-}"
+
+  if [ -z "$tool" ]; then
+    echo "Usage: ctx setup <tool>"
+    echo ""
+    echo "Available tools:"
+    echo "  opencode    Add ctx rules to AGENTS.md"
+    echo "  cursor      Create .cursor/rules/ctx.mdc"
+    echo "  claude      Add ctx rules to CLAUDE.md"
+    echo "  aider       Add ctx rules to .aider.custom-rules.md"
+    echo ""
+    echo "Examples:"
+    echo "  ctx setup opencode"
+    echo "  ctx setup cursor"
+    echo "  ctx setup claude"
+    exit 0
+  fi
+
+  case "$tool" in
+    opencode) setup_opencode ;;
+    cursor)   setup_cursor ;;
+    claude)   setup_claude ;;
+    aider)    setup_aider ;;
+    *)
+      fail "Unknown tool: $tool"
+      echo "Available: opencode, cursor, claude, aider"
+      exit 1
+      ;;
+  esac
+}
+
 # ── Version ─────────────────────────────────────────────
 
 cmd_version() {
@@ -185,13 +324,24 @@ USAGE:
   ctx check <file>      Show chronicles for a specific file
   ctx add <file> <msg>  Append a chronicle entry
   ctx add <file>        (stdin) Read entry from stdin
+  ctx setup <tool>      Integrate with AI tool (opencode|cursor|claude|aider)
   ctx tree              Show project tree (excludes .ctx/)
   ctx layout            Show architecture overview
   ctx version           Show version
   ctx help              This message
 
+SETUP:
+  After running `ctx init`, tell your AI assistant about chronicles:
+    ctx setup opencode      # Adds rules to AGENTS.md
+    ctx setup cursor        # Creates .cursor/rules/ctx.mdc
+    ctx setup claude        # Adds rules to CLAUDE.md
+    ctx setup aider         # Adds rules to .aider.custom-rules.md
+
+  The AI will then automatically call `ctx check` before editing files.
+
 EXAMPLES:
   ctx init
+  ctx setup opencode
   ctx check src/lib/upload.ts
   ctx add src/lib/upload.ts "Cloudflare Workers 10MB limit forced chunked upload"
   ctx add src/lib/upload.ts "With constraint about nginx error masking" <<'EOF'
@@ -220,6 +370,7 @@ main() {
     init)    cmd_init "$@" ;;
     check)   cmd_check "$@" ;;
     add)     cmd_add "$@" ;;
+    setup)   cmd_setup "$@" ;;
     tree)    cmd_tree "$@" ;;
     layout)  cmd_layout "$@" ;;
     version|--version|-v) cmd_version ;;

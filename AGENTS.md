@@ -26,6 +26,15 @@ check/add ritual for AI-assisted development.
    EOF
    ```
 
+### Setup
+
+If this project has a `.ctx/` directory but no ctx rules in the AI config,
+run one of these to enable automatic ctx usage:
+
+- `ctx setup opencode` — adds rules to `AGENTS.md`
+- `ctx setup cursor` — creates `.cursor/rules/ctx.mdc`
+- `ctx setup claude` — adds rules to `CLAUDE.md`
+
 ### What entries look like
 
 ```markdown
@@ -57,5 +66,6 @@ when you ask. The `.ctx/` files are never auto-injected into context.
 |---|---|
 | `ctx check <file>` | Show chronicles for a file |
 | `ctx add <file> <msg>` | Record a constraint/fix |
+| `ctx setup <tool>` | Integrate with AI tool (opencode/cursor/claude) |
 | `ctx layout` | Show architecture overview |
 | `ctx tree` | Show project tree |
