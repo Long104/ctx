@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 CTX_DIR=".ctx"
 WHY="$CTX_DIR/WHY.md"
 MISTAKES="$CTX_DIR/mistakes"
@@ -46,7 +46,9 @@ cmd_init() {
   fi
 
   mkdir -p "$MISTAKES"
+  mkdir -p "$CTX_DIR/rules"
 
+  # Create template WHY.md
   cat > "$WHY" << 'WHY_EOF'
 # Why
 
@@ -56,11 +58,132 @@ cmd_init() {
 
 WHY_EOF
 
-  ok ".ctx/ initialized"
-  info "Run 'ctx check <file>' before editing"
-  info "Run 'ctx add <file> <reason>' for quick notes"
-  info "Run 'ctx story <file> \"title\"' for full post-mortems"
-  info "Run 'ctx setup <tool>' to integrate with your AI"
+  # Create default ctx.config.json
+  cat > "ctx.config.json" << 'CONFIG_EOF'
+{
+  "legacyCode": false,
+  "database": "greenfield",
+  "tdd": true,
+  "typescript": true
+}
+CONFIG_EOF
+
+  # Create rule templates
+  cat > "$CTX_DIR/rules/legacy-true.md" << 'RULE_EOF'
+## Legacy Code Mandate
+Respect existing patterns, preserve API compatibility, and avoid breaking change overrides.
+RULE_EOF
+
+  cat > "$CTX_DIR/rules/legacy-false.md" << 'RULE_EOF'
+## Zero Legacy Mandate
+You have absolute authority to delete code, refactor v1/v2 routes, and rewrite modules for performance. There are no users yet.
+RULE_EOF
+
+  cat > "$CTX_DIR/rules/database-production.md" << 'RULE_EOF'
+## Database Schema Mandate
+Only use safe, backward-compatible migrations. Never run raw drop table queries on active databases.
+RULE_EOF
+
+  cat > "$CTX_DIR/rules/database-greenfield.md" << 'RULE_EOF'
+## Greenfield Database Mandate
+Feel free to rewrite columns, drop tables, change schemas, and execute clean db seed scripts to optimize structures.
+RULE_EOF
+
+  cat > "$CTX_DIR/rules/tdd.md" << 'RULE_EOF'
+## Test-Driven Development (TDD)
+Follow the Red-Green-Refactor loop. Write a failing test first, then implement only the minimum lines of code required to pass the test.
+RULE_EOF
+
+  cat > "$CTX_DIR/rules/typescript.md" << 'RULE_EOF'
+## TypeScript Guidelines
+- Strict typing is mandatory. Never use `any`.
+- Prefer absolute path imports using `@/` or configured tsconfig aliases.
+RULE_EOF
+
+  ok ".ctx/ initialized with config and rules"
+  
+  # Automatically compile the AGENTS.md
+  cmd_compile
+}
+
+# ── Compile ─────────────────────────────────────────────
+
+cmd_compile() {
+  local config_file="ctx.config.json"
+  if [ ! -f "$config_file" ]; then
+    fail "No $config_file found. Run 'ctx init' first."
+  fi
+
+  local agents_file="AGENTS.md"
+  
+  # Start fresh AGENTS.md with base rules
+  cat > "$agents_file" << 'AGENTS_EOF'
+## ctx — Project Mistakes
+
+- Before editing a file, run `ctx check <filepath>` for past mistakes.
+- After fixing something painful, run `ctx add <filepath> <reason>`.
+- For full post-mortems, run `ctx story <filepath> "Title"`.
+
+> Install: `npm install -g ctx-sh`. Files: `.ctx/WHY.md`, `.ctx/mistakes/`
+AGENTS_EOF
+
+  # Parse function to read JSON keys (zero dependencies)
+  parse_json_val() {
+    local key="$1"
+    local file="$2"
+    grep -i "\"$key\"" "$file" | head -n1 | sed -E 's/.*:[[:space:]]*([^,[:space:]]+).*/\1/' | tr -d '"' | tr -d "'" | tr -d ',' | tr '[:upper:]' '[:lower:]'
+  }
+
+  local legacy_val
+  legacy_val=$(parse_json_val "legacyCode" "$config_file")
+  local db_val
+  db_val=$(parse_json_val "database" "$config_file")
+  local tdd_val
+  tdd_val=$(parse_json_val "tdd" "$config_file")
+  local ts_val
+  ts_val=$(parse_json_val "typescript" "$config_file")
+
+  # Compile legacyCode rules
+  echo "" >> "$agents_file"
+  if [ "$legacy_val" = "true" ]; then
+    if [ -f "$CTX_DIR/rules/legacy-true.md" ]; then
+      cat "$CTX_DIR/rules/legacy-true.md" >> "$agents_file"
+    fi
+  else
+    if [ -f "$CTX_DIR/rules/legacy-false.md" ]; then
+      cat "$CTX_DIR/rules/legacy-false.md" >> "$agents_file"
+    fi
+  fi
+
+  # Compile database rules
+  echo "" >> "$agents_file"
+  if [ "$db_val" = "production" ]; then
+    if [ -f "$CTX_DIR/rules/database-production.md" ]; then
+      cat "$CTX_DIR/rules/database-production.md" >> "$agents_file"
+    fi
+  elif [ "$db_val" = "greenfield" ]; then
+    if [ -f "$CTX_DIR/rules/database-greenfield.md" ]; then
+      cat "$CTX_DIR/rules/database-greenfield.md" >> "$agents_file"
+    fi
+  fi
+
+  # Compile TDD rules
+  if [ "$tdd_val" = "true" ]; then
+    echo "" >> "$agents_file"
+    if [ -f "$CTX_DIR/rules/tdd.md" ]; then
+      cat "$CTX_DIR/rules/tdd.md" >> "$agents_file"
+    fi
+  fi
+
+  # Compile TypeScript rules
+  if [ "$ts_val" = "true" ]; then
+    echo "" >> "$agents_file"
+    if [ -f "$CTX_DIR/rules/typescript.md" ]; then
+      cat "$CTX_DIR/rules/typescript.md" >> "$agents_file"
+    fi
+  fi
+
+  ok "AGENTS.md compiled successfully based on $config_file"
 }
 
 # ── Check ───────────────────────────────────────────────
@@ -325,6 +448,7 @@ USAGE:
   ctx add <file> <msg>  Quick note to WHY.md
   ctx add <file>        (stdin) Quick note from stdin
   ctx story <file> "T"  Full post-mortem (reads stdin)
+  ctx compile           Compile local AGENTS.md based on ctx.config.json
   ctx setup <tool>      Wire AI (opencode|cursor|claude|aider)
   ctx tree              Show project tree
   ctx help              This message
@@ -367,6 +491,7 @@ main() {
 
   case "$cmd" in
     init)    cmd_init "$@" ;;
+    compile) cmd_compile "$@" ;;
     check)   cmd_check "$@" ;;
     add)     cmd_add "$@" ;;
     story)   cmd_story "$@" ;;

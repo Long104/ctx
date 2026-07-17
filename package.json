@@ -1,6 +1,6 @@
 {
   "name": "ctx-sh",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Project chronicles — track why code exists, not just what it does. Designed for AI-assisted development.",
   "bin": {
     "ctx": "ctx.sh"
