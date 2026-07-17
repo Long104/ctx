@@ -59,65 +59,56 @@ cmd_init() {
 
 WHY_EOF
 
-  # Create default tech-stack.md
+  # Create default tech-stack.md (blank template)
   cat > "$CTX_DIR/tech-stack.md" << 'STACK_EOF'
 # Tech Stack
 
-> Opinionated defaults. Edit per project. Deviations require an ADR.
-> The PM reads this during grill-with-docs. The Engineer follows it.
-> The Reviewer enforces it.
+> Fill during first PM grill session. Read package.json for installed deps.
+> This captures CONVENTIONS and PREFERENCES, not installed packages.
+> Deviations require an ADR in docs/adr/.
 
 ## Framework
-- **Next.js 15** (App Router, RSC)
+<!-- Next.js? Tauri? Expo? Hono? CLI? -->
 
 ## Styling
-- **Tailwind CSS v4** (`@import "tailwindcss"`)
+<!-- Tailwind CSS v4? Or N/A for non-web -->
 
 ## Components
-- **shadcn/ui** — base primitives (buttons, dialogs, forms)
-- **21st.dev** — website components (heroes, navbars, landing sections)
-  - Install: `npx shadcn@latest add "https://21st.dev/r/{author}/{name}"`
-- **Agent Elements** — chat/agent UI (AgentChat, tool cards, streaming)
-  - Install: `npx shadcn@latest add https://agent-elements.21st.dev/r/{name}.json`
+<!-- shadcn/ui? 21st.dev? Agent Elements? -->
 
 ## State & Data
-- **Server state:** RSC + Server Actions (default)
-- **Client state:** Zustand (when needed)
-- **Async data:** TanStack Query (client-side fetching)
+<!-- Zustand? TanStack Query? RSC? -->
 
 ## Forms & Validation
-- **React Hook Form** + **Zod**
-
-## Auth
-- **Better Auth**
+<!-- React Hook Form + Zod? -->
 
 ## Database
-- **Postgres** + **Drizzle ORM**
+<!-- Postgres+Drizzle? SQLite? None? -->
+
+## Auth
+<!-- Better Auth? Clerk? None? -->
 
 ## Testing
-- **Vitest** (unit/integration)
-- **Playwright** (e2e)
+<!-- Vitest? Playwright? Both? -->
 
 ## Animation
-- **GSAP** (scroll-triggered, complex sequences)
-- **Framer Motion** (component-level, simple transitions)
+<!-- GSAP? Framer Motion? None? -->
 
 ## Deployment
-- **Vercel**
-
-## Deviations
-If a project needs something NOT on this list (maps, charts, video, etc.),
-document it as an ADR in `docs/adr/` with justification.
+<!-- Vercel? Docker? App Store? -->
 STACK_EOF
 
   # Create .gitkeep for adr directory
   touch "docs/adr/.gitkeep"
 
   # Create default ctx.config.json
+  # Convention: key = filename in rules/, value = boolean
+  # true  → include rules/{key}.md if it exists
+  # false → skip
   cat > "ctx.config.json" << 'CONFIG_EOF'
 {
-  "legacyCode": false,
-  "database": "greenfield",
+  "legacy-false": true,
+  "database-greenfield": true,
   "tdd": true,
   "typescript": true
 }
@@ -182,61 +173,24 @@ cmd_compile() {
 > Install: `npm install -g ctx-sh`. Files: `.ctx/WHY.md`, `.ctx/mistakes/`
 AGENTS_EOF
 
-  # Parse function to read JSON keys (zero dependencies)
-  parse_json_val() {
-    local key="$1"
-    local file="$2"
-    grep -i "\"$key\"" "$file" | head -n1 | sed -E 's/.*:[[:space:]]*([^,[:space:]]+).*/\1/' | tr -d '"' | tr -d "'" | tr -d ',' | tr '[:upper:]' '[:lower:]'
-  }
+  # Dynamic rule loading:
+  # Convention: if key value is true → include rules/{key}.md
+  # No hardcoded keys. Add rules by adding to config + creating the file.
+  local active_rules
+  active_rules=$(grep -oE '"[^"]+"[[:space:]]*:[[:space:]]*true' "$config_file" \
+    | grep -oE '"[^"]+"' \
+    | tr -d '"' \
+    | tr '\n' ' ')
 
-  local legacy_val
-  legacy_val=$(parse_json_val "legacyCode" "$config_file")
-  local db_val
-  db_val=$(parse_json_val "database" "$config_file")
-  local tdd_val
-  tdd_val=$(parse_json_val "tdd" "$config_file")
-  local ts_val
-  ts_val=$(parse_json_val "typescript" "$config_file")
-
-  # Compile legacyCode rules
-  echo "" >> "$agents_file"
-  if [ "$legacy_val" = "true" ]; then
-    if [ -f "$CTX_DIR/rules/legacy-true.md" ]; then
-      cat "$CTX_DIR/rules/legacy-true.md" >> "$agents_file"
+  for key in $active_rules; do
+    local rule_file="$CTX_DIR/rules/${key}.md"
+    if [ -f "$rule_file" ]; then
+      echo "" >> "$agents_file"
+      cat "$rule_file" >> "$agents_file"
+    else
+      warn "rules/${key}.md not found, skipping"
     fi
-  else
-    if [ -f "$CTX_DIR/rules/legacy-false.md" ]; then
-      cat "$CTX_DIR/rules/legacy-false.md" >> "$agents_file"
-    fi
-  fi
-
-  # Compile database rules
-  echo "" >> "$agents_file"
-  if [ "$db_val" = "production" ]; then
-    if [ -f "$CTX_DIR/rules/database-production.md" ]; then
-      cat "$CTX_DIR/rules/database-production.md" >> "$agents_file"
-    fi
-  elif [ "$db_val" = "greenfield" ]; then
-    if [ -f "$CTX_DIR/rules/database-greenfield.md" ]; then
-      cat "$CTX_DIR/rules/database-greenfield.md" >> "$agents_file"
-    fi
-  fi
-
-  # Compile TDD rules
-  if [ "$tdd_val" = "true" ]; then
-    echo "" >> "$agents_file"
-    if [ -f "$CTX_DIR/rules/tdd.md" ]; then
-      cat "$CTX_DIR/rules/tdd.md" >> "$agents_file"
-    fi
-  fi
-
-  # Compile TypeScript rules
-  if [ "$ts_val" = "true" ]; then
-    echo "" >> "$agents_file"
-    if [ -f "$CTX_DIR/rules/typescript.md" ]; then
-      cat "$CTX_DIR/rules/typescript.md" >> "$agents_file"
-    fi
-  fi
+  done
 
   # Inline tech-stack
   if [ -f "$CTX_DIR/tech-stack.md" ]; then
@@ -255,7 +209,7 @@ AGENTS_EOF
 - **README.md** — What is this app? (human-maintained)
 - **CONTEXT.md** — Domain glossary. PM creates via grill-with-docs.
 - **docs/adr/** — Architecture Decision Records. Append-only, per significant decision.
-- **.ctx/tech-stack.md** — Stack defaults. Edit per project.
+- **.ctx/tech-stack.md** — Stack conventions. Edit per project.
 - **.ctx/WHY.md** — Past mistakes. `ctx check <filepath>` before editing.
 CONV_EOF
 
@@ -553,12 +507,19 @@ EXAMPLES:
 LAYOUT:
   .ctx/
     WHY.md           ← short entries, linked to full stories
-    tech-stack.md    ← opinionated stack defaults
+    tech-stack.md    ← blank template, fill per project
     mistakes/        ← full post-mortems, one per scar
-    rules/           ← config-driven rule templates
+    rules/           ← rule files (filename = config key)
   docs/
     adr/             ← architecture decision records (append-only)
-  AGENTS.md          ← compiled: mistakes + stack + rules
+  ctx.config.json    ← rule flags: key=true → include rules/{key}.md
+  AGENTS.md          ← compiled: mistakes + rules + stack
+
+CUSTOM RULES:
+  1. Add to ctx.config.json:  "rust": true
+  2. Create file:             .ctx/rules/rust.md
+  3. Run:                     ctx compile
+  Disable: change true → false in config, recompile.
 
 MORE:
   https://github.com/pantorn/ctx
