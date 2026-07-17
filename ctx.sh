@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="0.4.0"
+VERSION="0.5.0"
 CTX_DIR=".ctx"
 WHY="$CTX_DIR/WHY.md"
 MISTAKES="$CTX_DIR/mistakes"
@@ -47,6 +47,7 @@ cmd_init() {
 
   mkdir -p "$MISTAKES"
   mkdir -p "$CTX_DIR/rules"
+  mkdir -p "docs/adr"
 
   # Create template WHY.md
   cat > "$WHY" << 'WHY_EOF'
@@ -57,6 +58,60 @@ cmd_init() {
 > Each entry lists affected files so `ctx check <filepath>` can find them.
 
 WHY_EOF
+
+  # Create default tech-stack.md
+  cat > "$CTX_DIR/tech-stack.md" << 'STACK_EOF'
+# Tech Stack
+
+> Opinionated defaults. Edit per project. Deviations require an ADR.
+> The PM reads this during grill-with-docs. The Engineer follows it.
+> The Reviewer enforces it.
+
+## Framework
+- **Next.js 15** (App Router, RSC)
+
+## Styling
+- **Tailwind CSS v4** (`@import "tailwindcss"`)
+
+## Components
+- **shadcn/ui** — base primitives (buttons, dialogs, forms)
+- **21st.dev** — website components (heroes, navbars, landing sections)
+  - Install: `npx shadcn@latest add "https://21st.dev/r/{author}/{name}"`
+- **Agent Elements** — chat/agent UI (AgentChat, tool cards, streaming)
+  - Install: `npx shadcn@latest add https://agent-elements.21st.dev/r/{name}.json`
+
+## State & Data
+- **Server state:** RSC + Server Actions (default)
+- **Client state:** Zustand (when needed)
+- **Async data:** TanStack Query (client-side fetching)
+
+## Forms & Validation
+- **React Hook Form** + **Zod**
+
+## Auth
+- **Better Auth**
+
+## Database
+- **Postgres** + **Drizzle ORM**
+
+## Testing
+- **Vitest** (unit/integration)
+- **Playwright** (e2e)
+
+## Animation
+- **GSAP** (scroll-triggered, complex sequences)
+- **Framer Motion** (component-level, simple transitions)
+
+## Deployment
+- **Vercel**
+
+## Deviations
+If a project needs something NOT on this list (maps, charts, video, etc.),
+document it as an ADR in `docs/adr/` with justification.
+STACK_EOF
+
+  # Create .gitkeep for adr directory
+  touch "docs/adr/.gitkeep"
 
   # Create default ctx.config.json
   cat > "ctx.config.json" << 'CONFIG_EOF'
@@ -100,7 +155,7 @@ RULE_EOF
 - Prefer absolute path imports using `@/` or configured tsconfig aliases.
 RULE_EOF
 
-  ok ".ctx/ initialized with config and rules"
+  ok ".ctx/ initialized with tech-stack, config, rules, and docs/adr/"
   
   # Automatically compile the AGENTS.md
   cmd_compile
@@ -182,6 +237,27 @@ AGENTS_EOF
       cat "$CTX_DIR/rules/typescript.md" >> "$agents_file"
     fi
   fi
+
+  # Inline tech-stack
+  if [ -f "$CTX_DIR/tech-stack.md" ]; then
+    echo "" >> "$agents_file"
+    echo "## Tech Stack" >> "$agents_file"
+    echo "" >> "$agents_file"
+    # Strip the H1 header (first line) to avoid double title
+    tail -n +2 "$CTX_DIR/tech-stack.md" >> "$agents_file"
+  fi
+
+  # Document convention pointer
+  echo "" >> "$agents_file"
+  cat >> "$agents_file" << 'CONV_EOF'
+## Document Convention
+
+- **README.md** — What is this app? (human-maintained)
+- **CONTEXT.md** — Domain glossary. PM creates via grill-with-docs.
+- **docs/adr/** — Architecture Decision Records. Append-only, per significant decision.
+- **.ctx/tech-stack.md** — Stack defaults. Edit per project.
+- **.ctx/WHY.md** — Past mistakes. `ctx check <filepath>` before editing.
+CONV_EOF
 
   ok "AGENTS.md compiled successfully based on $config_file"
 }
@@ -443,12 +519,12 @@ Track WHY code is the way it is. Silent success = no entry.
 Only write when something hurt and you learned something.
 
 USAGE:
-  ctx init              Create .ctx/WHY.md + .ctx/mistakes/
+  ctx init              Create .ctx/ + tech-stack + docs/adr/ + AGENTS.md
   ctx check <file>      Show past mistakes for a file
   ctx add <file> <msg>  Quick note to WHY.md
   ctx add <file>        (stdin) Quick note from stdin
   ctx story <file> "T"  Full post-mortem (reads stdin)
-  ctx compile           Compile local AGENTS.md based on ctx.config.json
+  ctx compile           Compile local AGENTS.md (merges tech-stack + rules)
   ctx setup <tool>      Wire AI (opencode|cursor|claude|aider)
   ctx tree              Show project tree
   ctx help              This message
@@ -476,8 +552,13 @@ EXAMPLES:
 
 LAYOUT:
   .ctx/
-    WHY.md          ← short entries, linked to full stories
-    mistakes/       ← full post-mortems, one per scar
+    WHY.md           ← short entries, linked to full stories
+    tech-stack.md    ← opinionated stack defaults
+    mistakes/        ← full post-mortems, one per scar
+    rules/           ← config-driven rule templates
+  docs/
+    adr/             ← architecture decision records (append-only)
+  AGENTS.md          ← compiled: mistakes + stack + rules
 
 MORE:
   https://github.com/pantorn/ctx
