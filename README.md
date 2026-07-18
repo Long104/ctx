@@ -35,7 +35,7 @@ npm install -g ctx-sh
 Or manually:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pantorn/ctx/main/ctx.sh -o /usr/local/bin/ctx
+curl -fsSL https://raw.githubusercontent.com/Long104/ctx/main/ctx.sh -o /usr/local/bin/ctx
 chmod +x /usr/local/bin/ctx
 ```
 

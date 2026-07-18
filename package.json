@@ -12,9 +12,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pantorn/ctx.git"
+    "url": "git+https://github.com/Long104/ctx.git"
   },
-  "homepage": "https://github.com/pantorn/ctx",
+  "homepage": "https://github.com/Long104/ctx",
   "keywords": [
     "cli",
     "chronicles",

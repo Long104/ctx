@@ -41,7 +41,8 @@ is_setup() {
 
 cmd_init() {
   if [ -d "$CTX_DIR" ]; then
-    warn ".ctx/ already exists. Skipping creation."
+    warn ".ctx/ already exists. Recompiling AGENTS.md..."
+    cmd_compile
     exit 0
   fi
 
@@ -242,8 +243,18 @@ cmd_check() {
 
     if [ "$in_entry" -eq 1 ]; then
       entry+="$line"$'\n'
-      if [[ "$line" =~ ^Files:.*$file ]] || [[ "$line" == *"$file"* ]]; then
-        match=1
+      # Only match Files: line — exact whitespace-delimited tokens, no substring
+      if [[ "$line" =~ ^Files:[[:space:]] ]]; then
+        local rest="${line#Files:}"
+        # shellcheck disable=SC2206
+        local tokens=($rest)
+        local tok
+        for tok in "${tokens[@]}"; do
+          if [[ "$tok" == "$file" ]]; then
+            match=1
+            break
+          fi
+        done
       fi
     fi
   done < "$WHY"
@@ -416,7 +427,7 @@ EOF
 }
 
 setup_aider() {
-  local file=".aider.custom-rules.md"
+  local file="CONVENTIONS.md"
   local marker="ctx.*Project Mistakes"
 
   if is_setup "$file" "$marker"; then
@@ -444,7 +455,7 @@ cmd_setup() {
     echo "  opencode    Add rules to AGENTS.md"
     echo "  cursor      Create .cursor/rules/ctx.mdc"
     echo "  claude      Add rules to CLAUDE.md"
-    echo "  aider       Add rules to .aider.custom-rules.md"
+    echo "  aider       Add rules to CONVENTIONS.md"
     exit 0
   fi
 
@@ -522,7 +533,7 @@ CUSTOM RULES:
   Disable: change true → false in config, recompile.
 
 MORE:
-  https://github.com/pantorn/ctx
+  https://github.com/Long104/ctx
 HELP
 }
 
