@@ -64,39 +64,39 @@ WHY_EOF
   cat > "$CTX_DIR/tech-stack.md" << 'STACK_EOF'
 # Tech Stack
 
-> Fill during first PM grill session. Read package.json for installed deps.
-> This captures CONVENTIONS and PREFERENCES, not installed packages.
+> Set `project_type` in `ctx.config.json` first. Then fill relevant sections.
+> Delete sections that don't apply. This captures CONVENTIONS, not installed packages.
 > Deviations require an ADR in docs/adr/.
 
+## Project Type
+<!-- Set in ctx.config.json: web | desktop | mobile | cli | library | ai-ml | art | game | embedded | other -->
+
+## Language & Runtime
+<!-- TypeScript/Node? Python? Rust? Go? Swift? -->
+
 ## Framework
-<!-- Next.js? Tauri? Expo? Hono? CLI? -->
+<!-- Web: Next.js/Hono/Astro | Desktop: Tauri/Electron | Mobile: Expo/Flutter | CLI: Cobra/Clap | AI: PyTorch/HF -->
 
-## Styling
-<!-- Tailwind CSS v4? Or N/A for non-web -->
+## Styling (if applicable)
+<!-- Web: Tailwind v4 | Desktop: native toolkit | N/A for non-visual -->
 
-## Components
-<!-- shadcn/ui? 21st.dev? Agent Elements? -->
+## Components (if applicable)
+<!-- shadcn/ui? 21st.dev? Native widgets? N/A? -->
 
 ## State & Data
-<!-- Zustand? TanStack Query? RSC? -->
+<!-- Zustand? TanStack Query? SQLite? PostgreSQL? Pandas? N/A? -->
 
-## Forms & Validation
-<!-- React Hook Form + Zod? -->
+## Database (if applicable)
+<!-- Postgres+Drizzle? SQLite? DuckDB? None? -->
 
-## Database
-<!-- Postgres+Drizzle? SQLite? None? -->
-
-## Auth
-<!-- Better Auth? Clerk? None? -->
+## Auth (if applicable)
+<!-- Better Auth? Clerk? OS keychain? None? -->
 
 ## Testing
-<!-- Vitest? Playwright? Both? -->
-
-## Animation
-<!-- GSAP? Framer Motion? None? -->
+<!-- Vitest? Playwright? pytest? cargo test? Check what exists -->
 
 ## Deployment
-<!-- Vercel? Docker? App Store? -->
+<!-- Vercel? Docker? App Store? PyPI? crates.io? Binary release? -->
 STACK_EOF
 
   # Create .gitkeep for adr directory
@@ -106,8 +106,11 @@ STACK_EOF
   # Convention: key = filename in rules/, value = boolean
   # true  → include rules/{key}.md if it exists
   # false → skip
+  # Special: "project_type" is a string, not a rule toggle.
+  #          It controls which tech-stack sections are relevant.
   cat > "ctx.config.json" << 'CONFIG_EOF'
 {
+  "project_type": "web",
   "legacy-false": true,
   "database-greenfield": true,
   "tdd": true,
@@ -162,16 +165,33 @@ cmd_compile() {
   fi
 
   local agents_file="AGENTS.md"
-  
-  # Start fresh AGENTS.md with base rules
-  cat > "$agents_file" << 'AGENTS_EOF'
+
+  # Extract project_type (string value, not a boolean rule toggle)
+  local project_type
+  project_type=$(grep -oE '"project_type"[[:space:]]*:[[:space:]]*"[^"]*"' "$config_file" \
+    | grep -oE '"[^"]*"$' \
+    | tr -d '"' \
+    | head -1)
+  project_type="${project_type:-unspecified}"
+
+  # Start fresh AGENTS.md with project type at the very top
+  cat > "$agents_file" << AGENTS_EOF
+---
+description: AI integration rules for this project
+project_type: ${project_type}
+---
+
+## Project Type: ${project_type}
+
+> This is a **${project_type}** project. Tailor all suggestions, patterns, and tooling to this domain.
+
 ## ctx — Project Mistakes
 
-- Before editing a file, run `ctx check <filepath>` for past mistakes.
-- After fixing something painful, run `ctx add <filepath> <reason>`.
-- For full post-mortems, run `ctx story <filepath> "Title"`.
+- Before editing a file, run \`ctx check <filepath>\` for past mistakes.
+- After fixing something painful, run \`ctx add <filepath> <reason>\`.
+- For full post-mortems, run \`ctx story <filepath> "Title"\`.
 
-> Install: `npm install -g ctx-sh`. Files: `.ctx/WHY.md`, `.ctx/mistakes/`
+> Install: \`npm install -g ctx-sh\`. Files: \`.ctx/WHY.md\`, \`.ctx/mistakes/\`
 AGENTS_EOF
 
   # Dynamic rule loading:

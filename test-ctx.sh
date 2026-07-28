@@ -137,6 +137,17 @@ run_test "compile includes rules from config" bash -c "
   $CTX init >/dev/null
   grep -q 'TypeScript Guidelines' AGENTS.md
 "
+run_test "compile includes project_type from config" bash -c "
+  $CTX init >/dev/null
+  grep -q 'project_type: web' AGENTS.md
+  grep -Fq 'This is a **web** project' AGENTS.md
+"
+run_test "compile project_type updates on config change" bash -c "
+  $CTX init >/dev/null
+  sed -i '' 's/web/cli/' ctx.config.json 2>/dev/null || sed -i 's/web/cli/' ctx.config.json
+  $CTX compile >/dev/null
+  grep -q 'project_type: cli' AGENTS.md
+"
 
 # ── Test: setup command ────────────────────────────────────
 
