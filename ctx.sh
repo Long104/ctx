@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="0.5.1"
+VERSION="0.5.3"
 CTX_DIR=".ctx"
 WHY="$CTX_DIR/WHY.md"
 MISTAKES="$CTX_DIR/mistakes"
