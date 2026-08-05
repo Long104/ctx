@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="0.5.3"
+VERSION="0.6.0"
 CTX_DIR=".ctx"
 WHY="$CTX_DIR/WHY.md"
 MISTAKES="$CTX_DIR/mistakes"
@@ -151,10 +151,12 @@ RULE_EOF
 RULE_EOF
 
   ok ".ctx/ initialized with tech-stack, config, rules, and docs/adr/"
-  
+
   # Automatically compile the AGENTS.md
   cmd_compile
-}
+  warn "ctx section added to AGENTS.md between sentinel markers."
+  warn "Re-running 'ctx init' or 'ctx compile' will update only the ctx-managed section."
+  warn "Your custom AGENTS.md content outside the markers is always preserved."
 
 # ── Compile ─────────────────────────────────────────────
 
@@ -165,6 +167,8 @@ cmd_compile() {
   fi
 
   local agents_file="AGENTS.md"
+  local start_marker="<!-- ctx-managed:start -->"
+  local end_marker="<!-- ctx-managed:end -->"
 
   # Extract project_type (string value, not a boolean rule toggle)
   local project_type
@@ -174,29 +178,28 @@ cmd_compile() {
     | head -1)
   project_type="${project_type:-unspecified}"
 
-  # Start fresh AGENTS.md with project type at the very top
-  cat > "$agents_file" << AGENTS_EOF
----
-description: AI integration rules for this project
-project_type: ${project_type}
----
+  # Build ctx-managed section into temp file
+  local tmp_file
+  tmp_file=$(mktemp)
 
-## Project Type: ${project_type}
-
-> This is a **${project_type}** project. Tailor all suggestions, patterns, and tooling to this domain.
-
-## ctx — Project Mistakes
-
-- Before editing a file, run \`ctx check <filepath>\` for past mistakes.
-- After fixing something painful, run \`ctx add <filepath> <reason>\`.
-- For full post-mortems, run \`ctx story <filepath> "Title"\`.
-
-> Install: \`npm install -g ctx-sh\`. Files: \`.ctx/WHY.md\`, \`.ctx/mistakes/\`
-AGENTS_EOF
+  {
+    echo "$start_marker"
+    echo ""
+    echo "## Project Type: ${project_type}"
+    echo ""
+    echo "> This is a **${project_type}** project. Tailor all suggestions, patterns, and tooling to this domain."
+    echo ""
+    echo "## ctx — Project Mistakes"
+    echo ""
+    echo "- Before editing a file, run \`ctx check <filepath>\` for past mistakes."
+    echo "- After fixing something painful, run \`ctx add <filepath> <reason>\`."
+    echo "- For full post-mortems, run \`ctx story <filepath> \"Title\"\`."
+    echo ""
+    echo "> Install: \`npm install -g ctx-sh\`. Files: \`.ctx/WHY.md\`, \`.ctx/mistakes/\`"
+  } > "$tmp_file"
 
   # Dynamic rule loading:
   # Convention: if key value is true → include rules/{key}.md
-  # No hardcoded keys. Add rules by adding to config + creating the file.
   local active_rules
   active_rules=$(grep -oE '"[^"]+"[[:space:]]*:[[:space:]]*true' "$config_file" \
     | grep -oE '"[^"]+"' \
@@ -206,8 +209,8 @@ AGENTS_EOF
   for key in $active_rules; do
     local rule_file="$CTX_DIR/rules/${key}.md"
     if [ -f "$rule_file" ]; then
-      echo "" >> "$agents_file"
-      cat "$rule_file" >> "$agents_file"
+      echo "" >> "$tmp_file"
+      cat "$rule_file" >> "$tmp_file"
     else
       warn "rules/${key}.md not found, skipping"
     fi
@@ -215,16 +218,16 @@ AGENTS_EOF
 
   # Inline tech-stack
   if [ -f "$CTX_DIR/tech-stack.md" ]; then
-    echo "" >> "$agents_file"
-    echo "## Tech Stack" >> "$agents_file"
-    echo "" >> "$agents_file"
+    echo "" >> "$tmp_file"
+    echo "## Tech Stack" >> "$tmp_file"
+    echo "" >> "$tmp_file"
     # Strip the H1 header (first line) to avoid double title
-    tail -n +2 "$CTX_DIR/tech-stack.md" >> "$agents_file"
+    tail -n +2 "$CTX_DIR/tech-stack.md" >> "$tmp_file"
   fi
 
   # Document convention pointer
-  echo "" >> "$agents_file"
-  cat >> "$agents_file" << 'CONV_EOF'
+  echo "" >> "$tmp_file"
+  cat >> "$tmp_file" << 'CONV_EOF'
 ## Document Convention
 
 - **README.md** — What is this app? (human-maintained)
@@ -234,7 +237,49 @@ AGENTS_EOF
 - **.ctx/WHY.md** — Past mistakes. `ctx check <filepath>` before editing.
 CONV_EOF
 
-  ok "AGENTS.md compiled successfully based on $config_file"
+  echo "" >> "$tmp_file"
+  echo "$end_marker" >> "$tmp_file"
+
+  # ── Merge into AGENTS.md ──────────────────────────────
+  # Three cases:
+  # 1. AGENTS.md has markers → replace only the ctx-managed section
+  # 2. AGENTS.md exists but no markers → append ctx section
+  # 3. No AGENTS.md → create fresh
+  if [ -f "$agents_file" ] && grep -qF "$start_marker" "$agents_file" 2>/dev/null; then
+    # Case 1: Replace only the ctx-managed section, preserve everything else
+    local start_line end_line
+    start_line=$(grep -nF "$start_marker" "$agents_file" | head -1 | cut -d: -f1)
+    end_line=$(grep -nF "$end_marker" "$agents_file" | head -1 | cut -d: -f1)
+
+    {
+      head -n $((start_line - 1)) "$agents_file"
+      cat "$tmp_file"
+      tail -n +$((end_line + 1)) "$agents_file"
+    } > "${agents_file}.tmp"
+    mv "${agents_file}.tmp" "$agents_file"
+
+    ok "AGENTS.md recompiled (ctx section updated, custom content preserved)"
+  elif [ -f "$agents_file" ]; then
+    # Case 2: AGENTS.md exists but no markers — append ctx section
+    {
+      echo ""
+      cat "$tmp_file"
+    } >> "$agents_file"
+    ok "AGENTS.md updated (ctx section appended, existing content preserved)"
+  else
+    # Case 3: No AGENTS.md — create fresh with frontmatter + ctx section
+    cat > "$agents_file" << FRONT_EOF
+---
+description: AI integration rules for this project
+project_type: ${project_type}
+---
+
+FRONT_EOF
+    cat "$tmp_file" >> "$agents_file"
+    ok "AGENTS.md created (fresh with ctx section)"
+  fi
+
+  rm -f "$tmp_file"
 }
 
 # ── Check ───────────────────────────────────────────────
@@ -509,7 +554,7 @@ USAGE:
   ctx add <file> <msg>  Quick note to WHY.md
   ctx add <file>        (stdin) Quick note from stdin
   ctx story <file> "T"  Full post-mortem (reads stdin)
-  ctx compile           Compile local AGENTS.md (merges tech-stack + rules)
+  ctx compile           Recompile ctx section in AGENTS.md (preserves custom content)
   ctx setup <tool>      Wire AI (opencode|cursor|claude|aider)
   ctx tree              Show project tree
   ctx help              This message
